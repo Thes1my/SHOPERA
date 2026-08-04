@@ -1,0 +1,38 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  body {
+    background-color: #000000 !important;
+    color: #ffffff;
+    @apply antialiased;
+  }
+
+  ::selection {
+    @apply bg-neutral-700/40 text-white;
+  }
+}
+
+@layer components {
+  .glass {
+    @apply bg-white/5 backdrop-blur-xl border border-white/10;
+  }
+
+  .glass-card {
+    @apply bg-white/[0.03] backdrop-blur-xl border border-white/[0.06] rounded-2xl;
+  }
+
+  .sage-glow {
+    @apply shadow-glow;
+  }
+}
+
+@layer utilities {
+  select option {
+    background-color: #171717 !important;
+    color: #ffffff !important;
+  }
+}

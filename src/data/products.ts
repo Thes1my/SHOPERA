@@ -1,0 +1,78 @@
+import { Product } from '@/types/product'
+
+export const products: Product[] = [
+  {
+    id: '1',
+    name: 'Sac à main en cuir',
+    description: 'Sac à main artisanal en cuir pleine fleur, avec compartiments intérieurs et fermeture magnétique.',
+    price: 14500,
+    category: 'Sacs',
+    image: 'https://images.unsplash.com/photo-1548036328-c9fa89d128fa?w=500&q=80',
+    isFeatured: true,
+  },
+  {
+    id: '2',
+    name: 'Montre minimaliste',
+    description: 'Montre suisse au design épuré, boîtier acier inoxydable et bracelet cuir noir.',
+    price: 18500,
+    category: 'Montres',
+    image: 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=500&q=80',
+    isFeatured: true,
+  },
+  {
+    id: '3',
+    name: 'Casque audio sans fil',
+    description: 'Casque circum-auriculaire avec réduction de bruit active et son haute résolution.',
+    price: 12500,
+    category: 'Audio',
+    image: 'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=500&q=80',
+    isFeatured: true,
+  },
+  {
+    id: '4',
+    name: 'Lunettes de soleil',
+    description: 'Lunettes polarisées avec monture en acétate et verres anti-reflets.',
+    price: 8500,
+    category: 'Lunettes',
+    image: 'https://images.unsplash.com/photo-1572635196237-14b3f281503f?w=500&q=80',
+    isFeatured: true,
+  },
+  {
+    id: '5',
+    name: 'Sac à dos urbain',
+    description: 'Sac à dos étanche 25L avec compartiment rembourré pour ordinateur 15".',
+    price: 9500,
+    category: 'Sacs',
+    image: 'https://images.unsplash.com/photo-1553062407-98eeb64c6a62?w=500&q=80',
+    isFeatured: false,
+  },
+  {
+    id: '6',
+    name: 'Parfum boisé',
+    description: 'Eau de parfum aux notes de santal, cèdre et ambre. Tenue longue durée.',
+    price: 6500,
+    category: 'Parfums',
+    image: 'https://images.unsplash.com/photo-1541643600914-78b084683601?w=500&q=80',
+    isFeatured: true,
+  },
+  {
+    id: '7',
+    name: 'Montre connectée',
+    description: 'Montre intelligente avec GPS, cardiofréquencemètre et autonomie 14 jours.',
+    price: 16500,
+    category: 'Montres',
+    image: 'https://images.unsplash.com/photo-1546868871-af0de0ae72a0?w=500&q=80',
+    isFeatured: false,
+  },
+  {
+    id: '8',
+    name: 'Enceinte portable',
+    description: 'Enceinte bluetooth étanche IP67, son 360° et 20h d\'autonomie.',
+    price: 7500,
+    category: 'Audio',
+    image: 'https://images.unsplash.com/photo-1608043152269-423dbba4e7e1?w=500&q=80',
+    isFeatured: false,
+  },
+]
+
+export const categories = ['Tous', 'Sacs', 'Montres', 'Audio', 'Lunettes', 'Parfums']
