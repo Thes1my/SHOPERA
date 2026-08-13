@@ -16,6 +16,7 @@ import {
   MessageCircle,
 } from 'lucide-react'
 import { useRouter } from 'next/navigation'
+import Image from 'next/image'
 import { useCart } from '@/context/CartContext'
 import { wilayas, getWilayaByCode } from '@/data/wilayas'
 import { COMMUNES_BY_WILAYA } from '@/data/communes'
@@ -633,9 +634,11 @@ export default function CheckoutPage() {
                   ) : (
                     items.map((item) => (
                       <div key={item.product.id} className="flex gap-3">
-                        <img
+                        <Image
                           src={item.product.image}
                           alt={item.product.name}
+                          width={64}
+                          height={64}
                           className="w-16 h-16 object-cover rounded-lg flex-shrink-0"
                         />
                         <div className="flex-1 min-w-0">

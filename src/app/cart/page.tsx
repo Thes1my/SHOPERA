@@ -3,6 +3,7 @@
 import { motion, AnimatePresence } from 'framer-motion'
 import { Minus, Plus, Trash2, ShoppingBag } from 'lucide-react'
 import Link from 'next/link'
+import Image from 'next/image'
 import { useCart } from '@/context/CartContext'
 
 export default function CartPage() {
@@ -82,11 +83,13 @@ export default function CartPage() {
                 >
                   <div className="flex gap-6">
                     {/* Product Image */}
-                    <div className="w-24 h-24 md:w-32 md:h-32 bg-white/10 rounded-lg overflow-hidden flex-shrink-0">
-                      <img
+                    <div className="relative w-24 h-24 md:w-32 md:h-32 bg-white/10 rounded-lg overflow-hidden flex-shrink-0">
+                      <Image
                         src={item.product.image}
                         alt={item.product.name}
-                        className="w-full h-full object-cover"
+                        fill
+                        sizes="(max-width: 768px) 96px, 128px"
+                        className="object-cover"
                       />
                     </div>
 

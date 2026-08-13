@@ -121,14 +121,13 @@ export default function AdminOrdersPage() {
       setLoading(true)
       setOrdersError('')
 
-      // Requête simple sur la table orders
+      // Requête simple sur la table orders (colonnes nécessaires uniquement)
       const { data, error } = await supabase
         .from('orders')
-        .select('*')
+        .select(
+          'id, created_at, status, client_full_name, client_phone, wilaya, commune, delivery_type, address, subtotal, shipping_fee, total'
+        )
         .order('created_at', { ascending: false })
-
-      // Débogage : affiche ce que renvoie Supabase dans la console F12
-      console.log('COMMANDES CHARGÉES:', data, 'ERREUR:', error)
 
       if (!isActive) return
 

@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { ShoppingCart, X, Zap } from 'lucide-react'
 import Link from 'next/link'
+import Image from 'next/image'
 import { useRouter } from 'next/navigation'
 import { Product } from '@/types/product'
 import { useCart } from '@/context/CartContext'
@@ -91,10 +92,12 @@ export default function ProductCard({ product }: ProductCardProps) {
         >
           {/* Image */}
           <div className="relative aspect-[4/5] overflow-hidden bg-zinc-900">
-            <img
+            <Image
               src={product.image}
               alt={product.name}
-              className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+              fill
+              sizes="(max-width: 768px) 50vw, (max-width: 1024px) 33vw, 25vw"
+              className="object-cover transition-transform duration-500 group-hover:scale-105"
             />
             {/* Quick Add Button */}
             <motion.div
@@ -189,9 +192,11 @@ export default function ProductCard({ product }: ProductCardProps) {
               <div className="p-5 space-y-5">
                 {/* Product Info */}
                 <div className="flex gap-4">
-                  <img
+                  <Image
                     src={product.image}
                     alt={product.name}
+                    width={96}
+                    height={96}
                     className="w-24 h-24 object-cover rounded-lg flex-shrink-0"
                   />
                   <div className="flex-1 min-w-0">

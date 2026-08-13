@@ -1,10 +1,13 @@
 import { supabase } from './client'
 import type { SupabaseProduct } from '@/types/supabase'
 
+const PRODUCT_COLUMNS =
+  'id, title, description, price, image_url, category, stock, is_featured, is_visible, reference, brand, created_at, updated_at'
+
 export async function fetchProducts() {
   const { data, error } = await supabase
     .from('products')
-    .select('*')
+    .select(PRODUCT_COLUMNS)
     .order('created_at', { ascending: false })
 
   if (error) {
@@ -18,7 +21,7 @@ export async function fetchProducts() {
 export async function fetchVisibleProducts() {
   const { data, error } = await supabase
     .from('products')
-    .select('*')
+    .select(PRODUCT_COLUMNS)
     .eq('is_visible', true)
     .order('created_at', { ascending: false })
 
@@ -34,7 +37,7 @@ export async function fetchVisibleProducts() {
 export async function fetchProductById(id: string) {
   const { data, error } = await supabase
     .from('products')
-    .select('*')
+    .select(PRODUCT_COLUMNS)
     .eq('id', id)
     .eq('is_visible', true)
     .single()
@@ -52,7 +55,7 @@ export async function fetchRelatedProducts(category: string, excludeProductId: s
 
   const { data, error } = await supabase
     .from('products')
-    .select('*')
+    .select(PRODUCT_COLUMNS)
     .eq('category', category)
     .eq('is_visible', true)
     .neq('id', excludeProductId)
@@ -73,7 +76,7 @@ export async function searchProducts(query: string) {
 
   const { data, error } = await supabase
     .from('products')
-    .select('*')
+    .select(PRODUCT_COLUMNS)
     .eq('is_visible', true)
     .or(
       `title.ilike.%${sanitizedQuery}%,category.ilike.%${sanitizedQuery}%,description.ilike.%${sanitizedQuery}%`

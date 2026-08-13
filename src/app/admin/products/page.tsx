@@ -16,6 +16,7 @@ import {
   RefreshCw,
 } from 'lucide-react'
 import { useRouter } from 'next/navigation'
+import Image from 'next/image'
 import type { SupabaseProduct } from '@/types/supabase'
 import { useProduct } from '@/context/ProductContext'
 
@@ -263,9 +264,11 @@ export default function AdminProductsPage() {
                     <tr key={product.id} className="hover:bg-zinc-900/40 transition-colors text-zinc-200">
                       <td className="px-6 py-4">
                         {product.image_url ? (
-                          <img
+                          <Image
                             src={product.image_url}
                             alt={product.title}
+                            width={48}
+                            height={48}
                             className="w-12 h-12 object-cover rounded-lg"
                           />
                         ) : (
@@ -354,9 +357,11 @@ export default function AdminProductsPage() {
                 <div key={product.id} className="p-4">
                   <div className="flex gap-3 mb-3">
                     {product.image_url ? (
-                      <img
+                      <Image
                         src={product.image_url}
                         alt={product.title}
+                        width={64}
+                        height={64}
                         className="w-16 h-16 object-cover rounded-lg flex-shrink-0"
                       />
                     ) : (

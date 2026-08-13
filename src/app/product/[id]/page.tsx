@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { motion, AnimatePresence } from 'framer-motion'
 import { Star, Truck, Wallet, Phone, ArrowLeft, ShoppingCart, Zap, X } from 'lucide-react'
 import Link from 'next/link'
+import Image from 'next/image'
 import { Product } from '@/types/product'
 import { normalizeProduct } from '@/lib/normalizeProduct'
 import { fetchProductById, fetchRelatedProducts } from '@/lib/supabase/products'
@@ -185,11 +186,14 @@ export default function ProductPage({ params }: { params: Promise<{ id: string }
             transition={{ duration: 0.5 }}
             className="relative"
           >
-            <div className="aspect-square rounded-3xl overflow-hidden bg-neutral-900/50 border border-white/[0.06]">
-              <img
+            <div className="relative aspect-square rounded-3xl overflow-hidden bg-neutral-900/50 border border-white/[0.06]">
+              <Image
                 src={product.image}
                 alt={product.name}
-                className="w-full h-full object-cover"
+                fill
+                priority
+                sizes="(min-width: 1024px) 50vw, 100vw"
+                className="object-cover"
               />
             </div>
             {/* Badge */}

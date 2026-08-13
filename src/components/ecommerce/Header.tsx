@@ -1,9 +1,10 @@
 'use client'
 
-import { useState, useEffect, useMemo, useRef } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { Search, ShoppingBag, X, Menu } from 'lucide-react'
 import Link from 'next/link'
+import Image from 'next/image'
 import { useRouter, usePathname } from 'next/navigation'
 import { useCart } from '@/context/CartContext'
 import { searchProducts } from '@/lib/supabase/products'
@@ -51,9 +52,7 @@ export default function Header() {
     }
   }, [searchQuery])
 
-  const filteredProducts = useMemo(() => {
-    return searchResults
-  }, [searchResults])
+  const filteredProducts = searchResults
 
   // Fermer avec Escape
   useEffect(() => {
@@ -238,9 +237,11 @@ export default function Header() {
                                   }}
                                   className="flex items-center gap-3 p-3 hover:bg-zinc-800/50 rounded-lg cursor-pointer transition-colors"
                                 >
-                                  <img
+                                  <Image
                                     src={product.image}
                                     alt={product.name}
+                                    width={48}
+                                    height={48}
                                     className="w-12 h-12 object-cover"
                                   />
                                   <div className="flex-1 min-w-0">
@@ -358,9 +359,11 @@ export default function Header() {
                         }}
                 className="flex items-center gap-3 p-3 hover:bg-zinc-800/50 rounded-lg cursor-pointer transition-colors"
                       >
-                        <img
+                        <Image
                           src={product.image}
                           alt={product.name}
+                          width={48}
+                          height={48}
                           className="w-12 h-12 object-cover rounded-lg"
                         />
                         <div className="flex-1 min-w-0">

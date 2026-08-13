@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { motion } from 'framer-motion'
 import { Star, Heart } from 'lucide-react'
 import Link from 'next/link'
+import Image from 'next/image'
 import { useCart } from '@/context/CartContext'
 import { fetchVisibleProducts } from '@/lib/supabase/products'
 import { normalizeProduct } from '@/lib/normalizeProduct'
@@ -70,13 +71,19 @@ export default function BestSellers() {
             >
               {/* Image */}
               <div className="relative aspect-square overflow-hidden bg-white/5">
-                <motion.img
+                <motion.div
                   whileHover={{ scale: 1.08 }}
                   transition={{ duration: 0.4 }}
-                  src={product.image}
-                  alt={product.name}
-                  className="w-full h-full object-cover"
-                />
+                  className="absolute inset-0"
+                >
+                  <Image
+                    src={product.image}
+                    alt={product.name}
+                    fill
+                    sizes="(max-width: 768px) 100vw, (max-width: 1024px) 50vw, 25vw"
+                    className="object-cover"
+                  />
+                </motion.div>
                 {/* Heart icon on hover */}
                 <motion.button
                   initial={{ opacity: 0, scale: 0.8 }}

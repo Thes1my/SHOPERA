@@ -68,7 +68,7 @@ export default function AdminSettingsPage() {
 
       const { data, error } = await supabase
         .from('store_settings')
-        .select('*')
+        .select('id, store_name, currency, phone, email, shipping_fees, updated_at')
         .eq('id', 1)
         .single()
 

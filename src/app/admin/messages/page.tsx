@@ -25,7 +25,7 @@ export default function AdminMessagesPage() {
 
     const { data, error } = await supabase
       .from('contacts')
-      .select('*')
+      .select('id, name, contact_info, subject, message, created_at')
       .order('created_at', { ascending: false })
 
     if (error) {

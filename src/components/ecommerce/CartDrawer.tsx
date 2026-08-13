@@ -4,6 +4,7 @@ import { motion, AnimatePresence } from 'framer-motion'
 import { X, Minus, Plus, ShoppingBag } from 'lucide-react'
 import { useCart } from '@/context/CartContext'
 import Button from '@/components/ui/Button'
+import Image from 'next/image'
 import Link from 'next/link'
 
 export default function CartDrawer() {
@@ -66,9 +67,11 @@ export default function CartDrawer() {
                     exit={{ opacity: 0, x: -50 }}
                     className="flex gap-3 sm:gap-4 bg-white/[0.03] border border-white/[0.06] rounded-xl p-3"
                   >
-                    <img
+                    <Image
                       src={item.product.image}
                       alt={item.product.name}
+                      width={80}
+                      height={80}
                       className="w-16 h-16 sm:w-20 sm:h-20 object-cover rounded-lg"
                     />
                     <div className="flex-1 min-w-0">
