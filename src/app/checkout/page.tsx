@@ -15,11 +15,11 @@ import {
   Eye,
   MessageCircle,
 } from 'lucide-react'
+import { useRouter } from 'next/navigation'
 import { useCart } from '@/context/CartContext'
 import { wilayas, getWilayaByCode } from '@/data/wilayas'
 import { COMMUNES_BY_WILAYA } from '@/data/communes'
 import OrderConfirmation from '@/components/checkout/OrderConfirmation'
-import { useOrder } from '@/context/OrderContext'
 
 // ---------- Helpers ----------
 
@@ -42,8 +42,8 @@ function formatPhone(value: string): string {
 // ---------- Composant principal ----------
 
 export default function CheckoutPage() {
+  const router = useRouter()
   const [isMounted, setIsMounted] = useState(false)
-  const { addOrder } = useOrder()
   const {
     items,
     totalPrice,
@@ -58,6 +58,8 @@ export default function CheckoutPage() {
   const [step, setStep] = useState<'form' | 'confirmation'>('form')
   const [orderNumber, setOrderNumber] = useState('')
   const [phoneError, setPhoneError] = useState('')
+  const [serverError, setServerError] = useState('')
+  const [isSubmitting, setIsSubmitting] = useState(false)
   const [customCommune, setCustomCommune] = useState('')
   const [formData, setFormData] = useState({
     fullName: '',
@@ -108,8 +110,11 @@ export default function CheckoutPage() {
 
   if (!isMounted) {
     return (
-      <div className="min-h-screen pt-24 pb-16 flex items-center justify-center">
-        <div className="text-white text-lg">Chargement...</div>
+      <div className="min-h-screen flex items-center justify-center bg-zinc-950">
+        <div className="flex flex-col items-center gap-4">
+          <div className="w-9 h-9 border-2 border-zinc-700 border-t-sage-400 rounded-full animate-spin" />
+          <span className="text-xs text-zinc-400 font-sans">Chargement…</span>
+        </div>
       </div>
     )
   }
@@ -124,7 +129,7 @@ export default function CheckoutPage() {
     }
   }
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
 
     // Validation du téléphone
@@ -134,32 +139,146 @@ export default function CheckoutPage() {
     }
 
     // Si mode home avec commune personnalisée
-    if (deliveryType === 'home' && formData.commune === 'OTHER') {
-      setFormData({ ...formData, commune: customCommune })
+    const commune =
+      deliveryType === 'desk'
+        ? 'Bureau principal'
+        : deliveryType === 'home' && formData.commune === 'OTHER'
+        ? customCommune
+        : formData.commune
+
+    setPhoneError('')
+    setServerError('')
+    setIsSubmitting(true)
+
+    const orderPayload = {
+      client_full_name: formData.fullName,
+      client_phone: formData.phone,
+      wilaya: selectedWilaya?.name || '',
+      commune,
+      delivery_type: deliveryType,
+      address: formData.address,
+      subtotal,
+      shipping_fee: deliveryFee,
+      total,
+      items: items.map((item) => ({
+        product_id: item.product.id,
+        product_name: item.product.name,
+        quantity: item.quantity,
+        unit_price: item.product.price,
+        total_price: item.product.price * item.quantity,
+        selected_color: item.selectedColorName || item.selectedColor || null,
+        selected_size: item.selectedSize || null,
+      })),
     }
 
-    // Enregistrer la commande dans le OrderContext
-    const newOrderNumber = addOrder({
-      client: {
-        fullName: formData.fullName,
-        phone: formData.phone,
-      },
-      wilaya: selectedWilaya?.name || '',
-      commune: formData.commune,
-      deliveryType,
-      address: formData.address,
-      items,
-      subtotal,
-      shippingFee: deliveryFee,
-      total,
-    })
-    setOrderNumber(newOrderNumber)
-    setStep('confirmation')
-    clearCart()
+    try {
+      const response = await fetch('/api/orders', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(orderPayload),
+      })
+
+      const data = await response.json()
+      if (!response.ok) {
+        // Rupture de stock ou erreur serveur : message clair renvoyé par l'API
+        setServerError(
+          data?.error ||
+            'Nous n’avons pas pu enregistrer votre commande. Veuillez réessayer dans quelques instants ou commander via WhatsApp.'
+        )
+        return
+      }
+
+      const newOrderNumber = data.orderId || data.id || ''
+      // Vide le panier et redirige vers la page de confirmation
+      clearCart()
+      router.push(`/checkout/success?order=${encodeURIComponent(newOrderNumber)}`)
+    } catch (error) {
+      setServerError(
+        'Une erreur est survenue lors de la connexion. Veuillez vérifier votre connexion internet et réessayer.'
+      )
+    } finally {
+      setIsSubmitting(false)
+    }
   }
 
   if (step === 'confirmation') {
     return <OrderConfirmation orderNumber={orderNumber} />
+  }
+
+  const handleWhatsAppOrder = async () => {
+    if (!selectedWilaya || items.length === 0) return
+
+    const waNumber = '213556783165' // Numéro WhatsApp de la boutique
+    const deliveryLabel = deliveryType === 'home' ? 'À Domicile' : 'Stop Desk'
+
+    let message = 'Bonjour Shopera, je souhaite passer la commande suivante :\n\n'
+    message += '🛒 *Produits :*\n'
+    items.forEach((item) => {
+      message += `- ${item.product.name} x ${item.quantity} (${item.product.price.toLocaleString('fr-DZ')} DA)\n`
+    })
+    message += `\n🚚 *Mode de livraison :* ${deliveryLabel}\n`
+    message += `💰 *Total à payer :* ${total.toLocaleString('fr-DZ')} DA\n`
+    message += `\n👤 *Coordonnées client :*\n`
+    if (formData.fullName) message += `- Nom : ${formData.fullName}\n`
+    if (formData.phone) message += `- Téléphone : ${formData.phone}\n`
+    const location = [
+      selectedWilaya.name,
+      formData.commune !== 'OTHER' ? formData.commune : '',
+      formData.address,
+    ]
+      .filter(Boolean)
+      .join(', ')
+    if (location) message += `- Wilaya/Adresse : ${location}\n`
+
+    const url = `https://wa.me/${waNumber}?text=${encodeURIComponent(message)}`
+
+    // Enregistre la commande dans Supabase (statut pending) avant d'ouvrir WhatsApp
+    const orderPayload = {
+      client_full_name: formData.fullName,
+      client_phone: formData.phone,
+      wilaya: selectedWilaya.name,
+      commune:
+        deliveryType === 'desk'
+          ? 'Bureau principal'
+          : deliveryType === 'home' && formData.commune === 'OTHER'
+          ? customCommune
+          : formData.commune,
+      delivery_type: deliveryType,
+      address: formData.address,
+      subtotal,
+      shipping_fee: deliveryFee,
+      total,
+      items: items.map((item) => ({
+        product_id: item.product.id,
+        quantity: item.quantity,
+        unit_price: item.product.price,
+        total_price: item.product.price * item.quantity,
+        selected_color: item.selectedColorName || item.selectedColor || null,
+        selected_size: item.selectedSize || null,
+      })),
+    }
+
+    try {
+      const response = await fetch('/api/orders/whatsapp', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(orderPayload),
+      })
+
+      if (!response.ok) {
+        // Stock insuffisant ou erreur serveur : on bloque l'ouverture de WhatsApp
+        const data = await response.json().catch(() => null)
+        setServerError(
+          data?.error ||
+            'Nous n’avons pas pu enregistrer votre commande WhatsApp. Veuillez réessayer dans quelques instants.'
+        )
+        return
+      }
+    } catch {
+      // Best-effort : on ouvre WhatsApp même si l'enregistrement échoue (erreur réseau)
+    }
+
+    window.open(url, '_blank')
   }
 
   return (
@@ -628,26 +747,7 @@ export default function CheckoutPage() {
                 {/* Bouton WhatsApp */}
                 <button
                   type="button"
-                  onClick={() => {
-                    if (!selectedWilaya || items.length === 0) return
-                    const waNumber = '0555000000' // Numéro WhatsApp de la boutique
-                    let message = `Bonjour, je souhaite commander :\n\n`
-                    message += `📦 *Articles :*\n`
-                    items.forEach((item) => {
-                      message += `- ${item.product.name} x${item.quantity} : ${(item.product.price * item.quantity).toLocaleString('fr-DZ')} DA\n`
-                    })
-                    message += `\n💰 *Sous-total :* ${subtotal.toLocaleString('fr-DZ')} DA\n`
-                    message += `🚚 *Livraison (${deliveryType === 'home' ? 'Domicile' : 'Stop Desk'}) :* ${deliveryFee.toLocaleString('fr-DZ')} DA\n`
-                    message += `📌 *Wilaya :* ${selectedWilaya.name}\n`
-                    message += `\n👤 *Mes coordonnées :*\n`
-                    message += `Nom: ${formData.fullName || '...'}\n`
-                    message += `Tél: ${formData.phone || '...'}\n`
-                    if (formData.address) message += `Adresse: ${formData.address}\n`
-                    message += `\n📝 *Total à payer :* ${total.toLocaleString('fr-DZ')} DA\n`
-                    message += `\nMerci de confirmer ma commande.`
-                    const url = `https://wa.me/${waNumber}?text=${encodeURIComponent(message)}`
-                    window.open(url, '_blank')
-                  }}
+                  onClick={handleWhatsAppOrder}
                   disabled={items.length === 0 || !selectedWilaya}
                   className="w-full flex items-center justify-center gap-2 px-4 py-3.5 bg-green-600 hover:bg-green-700 disabled:bg-gray-700 disabled:cursor-not-allowed text-white text-sm font-semibold rounded-xl transition-colors min-h-[48px] mb-3"
                 >
@@ -658,12 +758,18 @@ export default function CheckoutPage() {
                 {/* Bouton de confirmation */}
                 <button
                   type="submit"
-                  disabled={items.length === 0 || !selectedWilaya}
+                  disabled={items.length === 0 || !selectedWilaya || isSubmitting}
                   className="w-full flex items-center justify-center gap-2 px-4 py-3.5 bg-sage-500 hover:bg-sage-600 disabled:bg-gray-700 disabled:cursor-not-allowed text-white text-sm font-semibold rounded-xl transition-colors min-h-[48px]"
                 >
                   <Truck className="w-5 h-5" />
-                  Confirmer ma commande
+                  {isSubmitting ? 'Enregistrement...' : 'Confirmer ma commande'}
                 </button>
+
+                {serverError ? (
+                  <div className="mt-3 p-3 rounded-xl border border-amber-500/30 bg-amber-500/10 text-sm text-amber-300">
+                    {serverError}
+                  </div>
+                ) : null}
 
                 {/* Réassurance footer */}
                 <div className="mt-4 space-y-2">

@@ -1,14 +1,13 @@
-'use client'
+﻿'use client'
 
-import { useState, use } from 'react'
+import { useEffect, useState, use } from 'react'
 import { useRouter } from 'next/navigation'
 import { motion, AnimatePresence } from 'framer-motion'
 import { Star, Truck, Wallet, Phone, ArrowLeft, ShoppingCart, Zap, X } from 'lucide-react'
 import Link from 'next/link'
-import { defaultProducts } from '@/data/mockData'
-import { products as staticProducts } from '@/data/products'
 import { Product } from '@/types/product'
 import { normalizeProduct } from '@/lib/normalizeProduct'
+import { fetchProductById, fetchRelatedProducts } from '@/lib/supabase/products'
 import { useCart } from '@/context/CartContext'
 import { wilayas, getWilayaByCode } from '@/data/wilayas'
 import Button from '@/components/ui/Button'
@@ -16,11 +15,15 @@ import ProductCard from '@/components/ecommerce/ProductCard'
 import ContactButtons from '@/components/ecommerce/ContactButtons'
 
 export default function ProductPage({ params }: { params: Promise<{ id: string }> }) {
+  // ── Section 1 : Hooks (tous en haut, avant tout if / return) ─────────────
   const resolvedParams = use(params)
   const productId = resolvedParams.id
-  const foundProduct = staticProducts.find((p) => p.id === productId) || defaultProducts.find((p) => p.id === productId)
+  const [product, setProduct] = useState<Product | null>(null)
+  const [relatedProducts, setRelatedProducts] = useState<Product[]>([])
+  const [isLoading, setIsLoading] = useState(true)
 
   const { addToCart, openCart } = useCart()
+  const router = useRouter()
 
   const [quantity, setQuantity] = useState(1)
   const [selectedWilayaCode, setSelectedWilayaCode] = useState<string>('')
@@ -34,24 +37,75 @@ export default function ProductPage({ params }: { params: Promise<{ id: string }
     address: '',
   })
 
-  const uniqueColors: [string, string][] = Array.from(new Map(
-    (foundProduct?.variants || [])
-      .filter((v) => v.colorHex && v.color)
-      .map((v) => [v.colorHex as string, v.color as string])
-  ).entries())
+  useEffect(() => {
+    let isMounted = true
 
-  const uniqueSizes: string[] = Array.from(new Set(
-    (foundProduct?.variants || [])
-      .filter((v) => v.size)
-      .map((v) => v.size as string)
-  ))
+    async function loadProduct() {
+      const fetchedProduct = await fetchProductById(productId)
+      if (!isMounted) return
 
-  const relatedProducts = [...staticProducts, ...defaultProducts]
-    .filter((p) => p.category === foundProduct?.category && p.id !== productId)
-    .slice(0, 3)
-    .map(normalizeProduct)
+      if (!fetchedProduct) {
+        setProduct(null)
+        setRelatedProducts([])
+        setIsLoading(false)
+        return
+      }
 
-  if (!foundProduct) {
+      const normalizedProduct = normalizeProduct(fetchedProduct)
+      setProduct(normalizedProduct)
+
+      const related = await fetchRelatedProducts(normalizedProduct.category, normalizedProduct.id)
+      if (!isMounted) return
+      setRelatedProducts(related.map(normalizeProduct))
+      setIsLoading(false)
+    }
+
+    loadProduct()
+
+    return () => {
+      isMounted = false
+    }
+  }, [productId])
+
+  // ── Section 2 : Variables calculées (null-safe vs `product`) ─────────────
+  const selectedWilaya = selectedWilayaCode ? getWilayaByCode(parseInt(selectedWilayaCode)) : null
+  const shippingFee = selectedWilaya ? selectedWilaya.homeFee : 0
+
+  // Compute unique colors and sizes from product variants (safe when variants absent)
+  const uniqueColors: [string, string][] = product?.variants
+    ? (() => {
+        const map = new Map<string, string>()
+        for (const v of product.variants!) {
+          const hex = v.colorHex ?? v.color ?? ''
+          const name = v.color ?? v.colorHex ?? ''
+          if (hex) map.set(hex, name)
+        }
+        return Array.from(map.entries())
+      })()
+    : []
+
+  const uniqueSizes: string[] = product?.variants
+    ? (() => {
+        const set = new Set<string>()
+        for (const v of product.variants!) {
+          if (v.size) set.add(v.size)
+        }
+        return Array.from(set)
+      })()
+    : []
+
+  // ── Section 3 : Conditions de retour anticipé ────────────────────────────
+  if (isLoading) {
+    return (
+      <div className="min-h-screen pt-24 pb-16">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="text-center py-20 text-white font-sans">Chargement du produit...</div>
+        </div>
+      </div>
+    )
+  }
+
+  if (!product) {
     return (
       <div className="min-h-screen pt-24 pb-16">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -60,7 +114,7 @@ export default function ProductPage({ params }: { params: Promise<{ id: string }
               Produit introuvable
             </h1>
             <p className="text-gray-400 font-sans mb-8">
-              Le produit que vous recherchez n'existe pas ou a été supprimé.
+              Le produit que vous recherchez n&apos;existe pas ou a été supprimé.
             </p>
             <Link
               href="/shop"
@@ -75,13 +129,7 @@ export default function ProductPage({ params }: { params: Promise<{ id: string }
     )
   }
 
-  const product = normalizeProduct(foundProduct)
-
-  const selectedWilaya = selectedWilayaCode ? getWilayaByCode(parseInt(selectedWilayaCode)) : null
-  const shippingFee = selectedWilaya ? selectedWilaya.homeFee : 0
-
-  const router = useRouter()
-
+  // ── Section 4 : Handlers & rendu principal ─────────────────────────────
   const handleAddToCart = () => {
     for (let i = 0; i < quantity; i += 1) {
       addToCart(product, {

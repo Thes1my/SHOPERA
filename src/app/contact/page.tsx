@@ -11,6 +11,9 @@ export default function ContactPage() {
     subject: '',
     message: ''
   })
+  const [successMessage, setSuccessMessage] = useState('')
+  const [errorMessage, setErrorMessage] = useState('')
+  const [isSubmitting, setIsSubmitting] = useState(false)
 
   const fadeIn = {
     initial: { opacity: 0, y: 20 },
@@ -18,12 +21,32 @@ export default function ContactPage() {
     transition: { duration: 0.6 }
   }
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    // Handle form submission
-    console.log('Form submitted:', formData)
-    alert('Merci pour votre message ! Nous vous répondrons dans les plus brefs délais.')
-    setFormData({ name: '', contact: '', subject: '', message: '' })
+    setErrorMessage('')
+    setSuccessMessage('')
+    setIsSubmitting(true)
+
+    try {
+      const response = await fetch('/api/contact', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(formData),
+      })
+
+      if (!response.ok) {
+        const data = await response.json().catch(() => null)
+        setErrorMessage(data?.error || 'Une erreur est survenue. Réessayez.')
+        return
+      }
+
+      setSuccessMessage('Votre message a bien été envoyé ! Nous vous répondrons rapidement.')
+      setFormData({ name: '', contact: '', subject: '', message: '' })
+    } catch {
+      setErrorMessage('Erreur réseau. Réessayez.')
+    } finally {
+      setIsSubmitting(false)
+    }
   }
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
@@ -77,7 +100,7 @@ export default function ContactPage() {
                     onChange={handleChange}
                     required
                     className="w-full px-4 py-3 bg-white/5 border border-white/10 rounded-lg text-white placeholder-gray-400 focus:outline-none focus:border-sage-500 focus:ring-1 focus:ring-sage-500 transition-colors"
-                    placeholder="Jean Dupont"
+                    placeholder="Ex: Mohamed Amine"
                   />
                 </div>
 
@@ -93,7 +116,7 @@ export default function ContactPage() {
                     onChange={handleChange}
                     required
                     className="w-full px-4 py-3 bg-white/5 border border-white/10 rounded-lg text-white placeholder-gray-400 focus:outline-none focus:border-sage-500 focus:ring-1 focus:ring-sage-500 transition-colors"
-                    placeholder="+213 555 123 456 ou email@exemple.com"
+                    placeholder="+213 556 78 31 65 ou email@exemple.com"
                   />
                 </div>
 
@@ -133,10 +156,23 @@ export default function ContactPage() {
                   whileHover={{ scale: 1.02 }}
                   whileTap={{ scale: 0.98 }}
                   type="submit"
-                  className="w-full bg-sage-500 hover:bg-sage-600 text-white font-semibold py-4 rounded-lg transition-colors duration-300"
+                  disabled={isSubmitting}
+                  className="w-full bg-sage-500 hover:bg-sage-600 text-white font-semibold py-4 rounded-lg transition-colors duration-300 disabled:opacity-60 disabled:cursor-not-allowed"
                 >
-                  Envoyer le message
+                  {isSubmitting ? 'Envoi en cours...' : 'Envoyer le message'}
                 </motion.button>
+
+                {successMessage ? (
+                  <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-300">
+                    {successMessage}
+                  </div>
+                ) : null}
+
+                {errorMessage ? (
+                  <div className="rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300">
+                    {errorMessage}
+                  </div>
+                ) : null}
               </form>
             </div>
           </motion.div>
@@ -157,8 +193,12 @@ export default function ContactPage() {
                 </div>
                 <div>
                   <h3 className="text-lg font-semibold text-white mb-1">Téléphone</h3>
-                  <p className="text-gray-300">+213 555 123 456</p>
-                  <p className="text-gray-300">+213 555 789 012</p>
+                  <a href="https://wa.me/213556783165" target="_blank" rel="noopener noreferrer" className="block text-gray-300 cursor-pointer hover:text-sage-400 hover:underline transition-colors">
+                    +213 556 78 31 65 (WhatsApp)
+                  </a>
+                  <a href="tel:+213559903393" className="block text-gray-300 cursor-pointer hover:text-sage-400 hover:underline transition-colors">
+                    +213 559 90 33 93
+                  </a>
                 </div>
               </div>
             </div>
@@ -171,8 +211,9 @@ export default function ContactPage() {
                 </div>
                 <div>
                   <h3 className="text-lg font-semibold text-white mb-1">Email</h3>
-                  <p className="text-gray-300">contact@shopera.dz</p>
-                  <p className="text-gray-300">support@shopera.dz</p>
+                  <a href="mailto:sofiougour2007@gmail.com" className="block text-gray-300 cursor-pointer hover:text-sage-400 hover:underline transition-colors">
+                    sofiougour2007@gmail.com
+                  </a>
                 </div>
               </div>
             </div>

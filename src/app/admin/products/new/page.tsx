@@ -17,6 +17,7 @@ export default function NewProductPage() {
   const [sizeMode, setSizeMode] = useState<'single' | 'multiple'>('single')
   const [selectedSizes, setSelectedSizes] = useState<string[]>([])
   const [selectedColors, setSelectedColors] = useState<string[]>([])
+  const [isSubmitting, setIsSubmitting] = useState(false)
 
   const handleImageUpload = (file: File) => {
     setImageError(null)
@@ -30,31 +31,28 @@ export default function NewProductPage() {
     setImagePreview(previewUrl)
   }
 
-  const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault()
+    if (isSubmitting) return
+    setIsSubmitting(true)
+
     const form = e.currentTarget
     const formData = new FormData(form)
 
     const newProduct = {
-      id: `p-${Date.now()}`,
-      name: (formData.get('name') as string) || 'Nouveau produit',
-      shortDescription: (formData.get('shortDescription') as string) || '',
-      detailedDescription: (formData.get('shortDescription') as string) || '',
+      title: (formData.get('title') as string) || 'Nouveau produit',
+      description: (formData.get('description') as string) || '',
       price: Number(formData.get('price')) || 0,
-      purchasePrice: Number(formData.get('purchasePrice')) || 0,
       category: (formData.get('category') as string) || 'Vêtements',
       brand: (formData.get('brand') as string) || 'SHOPERA Original',
       stock: Number(formData.get('stock')) || 0,
-      lowStockThreshold: 5,
-      images: [imagePreview || 'https://images.unsplash.com/photo-1556821840-3a63f95609a7?w=200'],
-      variants: [],
-      shipping: { type: 'standard' as const, standardPrice: 800 },
-      visible: true,
+      image_url: imagePreview || 'https://images.unsplash.com/photo-1556821840-3a63f95609a7?w=200',
       reference: (formData.get('reference') as string) || `REF-${Date.now().toString(36).toUpperCase()}`,
-      createdAt: new Date().toISOString().split('T')[0],
+      is_featured: false,
+      is_visible: true,
     }
 
-    addProduct(newProduct)
+    await addProduct(newProduct)
     router.push('/admin/products')
   }
 
@@ -92,7 +90,7 @@ export default function NewProductPage() {
               </label>
               <input
                 type="text"
-                name="name"
+                name="title"
                 placeholder="Ex: Hoodie Premium"
                 className="w-full px-4 py-2.5 bg-zinc-900 border border-zinc-800 text-white rounded-xl focus:outline-none focus:border-zinc-600 focus:ring-1 focus:ring-zinc-600 transition-colors text-sm"
                 required
@@ -164,7 +162,6 @@ export default function NewProductPage() {
               </label>
               <input
                 type="number"
-                name="purchasePrice"
                 placeholder="0"
                 className="w-full px-4 py-2.5 bg-zinc-900 border border-zinc-800 text-white rounded-xl focus:outline-none focus:border-zinc-600 focus:ring-1 focus:ring-zinc-600 transition-colors text-sm"
               />
@@ -189,7 +186,7 @@ export default function NewProductPage() {
               Description courte
             </label>
             <textarea
-              name="shortDescription"
+              name="description"
               placeholder="Description courte du produit..."
               rows={2}
               className="w-full px-4 py-2.5 bg-zinc-900 border border-zinc-800 text-white rounded-xl focus:outline-none focus:border-zinc-600 focus:ring-1 focus:ring-zinc-600 transition-colors text-sm resize-none"
@@ -399,6 +396,7 @@ export default function NewProductPage() {
             <label className="flex items-center gap-2 cursor-pointer">
               <input
                 type="checkbox"
+                name="is_visible"
                 defaultChecked
                 className="w-4 h-4 rounded border-zinc-700 bg-zinc-900 text-emerald-500 focus:ring-emerald-500"
               />
@@ -416,9 +414,10 @@ export default function NewProductPage() {
             </Link>
             <button
               type="submit"
-              className="flex-1 px-4 py-2.5 bg-emerald-500 hover:bg-emerald-600 text-white text-sm font-medium rounded-xl transition-colors min-h-[44px]"
+              disabled={isSubmitting}
+              className="flex-1 px-4 py-2.5 bg-emerald-500 hover:bg-emerald-600 disabled:opacity-60 disabled:cursor-not-allowed text-white text-sm font-medium rounded-xl transition-colors min-h-[44px]"
             >
-              Créer le produit
+              {isSubmitting ? 'Création en cours...' : 'Créer le produit'}
             </button>
           </div>
         </form>

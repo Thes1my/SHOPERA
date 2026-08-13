@@ -4,10 +4,9 @@ import { useState, use } from 'react'
 import { ArrowLeft, User, Lock, Eye, EyeOff, AlertCircle } from 'lucide-react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { useAuth, type AdminRole } from '@/context/AuthContext'
+import { useAuth, type AdminRole, isAdminLevel } from '@/context/AuthContext'
 
 const ROLE_LABELS: Record<AdminRole, string> = {
-  superadmin: 'Super Admin',
   admin: 'Admin',
   commercial: 'Commercial',
 }
@@ -31,7 +30,7 @@ export default function EditUserPage({ params }: { params: Promise<{ id: string 
 
   const myRole = currentUser?.role
 
-  if (myRole === 'commercial') {
+  if (!isAdminLevel(myRole)) {
     return (
       <div className="flex flex-col items-center justify-center py-20">
         <h2 className="text-xl font-bold text-white mb-2">Accès refusé</h2>
@@ -51,9 +50,8 @@ export default function EditUserPage({ params }: { params: Promise<{ id: string 
     )
   }
 
-  const canEdit =
-    (myRole === 'superadmin' && (targetUser.role !== 'superadmin' || targetUser.id === currentUser?.id)) ||
-    (myRole === 'admin' && targetUser.role === 'commercial')
+  // Seuls les commerciaux sont modifiables ; super_admin ne l'est jamais.
+  const canEdit = isAdminLevel(myRole) && targetUser.role === 'commercial'
 
   if (!canEdit) {
     return (
@@ -64,12 +62,7 @@ export default function EditUserPage({ params }: { params: Promise<{ id: string 
     )
   }
 
-  const editableRoles: AdminRole[] =
-    myRole === 'superadmin'
-      ? targetUser.role === 'superadmin'
-        ? ['superadmin']
-        : ['admin', 'commercial']
-      : ['commercial']
+  const editableRoles: AdminRole[] = ['commercial']
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()

@@ -1,14 +1,15 @@
 'use client'
 
 import { motion } from 'framer-motion'
-import { categories } from '@/data/products'
 
 interface FilterBarProps {
+  categories: string[]
   selectedCategory: string
   onCategoryChange: (category: string) => void
 }
 
 export default function FilterBar({
+  categories,
   selectedCategory,
   onCategoryChange,
 }: FilterBarProps) {

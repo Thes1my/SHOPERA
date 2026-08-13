@@ -5,11 +5,10 @@ import { motion } from 'framer-motion'
 import { ArrowLeft, User, Lock, Eye, EyeOff, AlertCircle } from 'lucide-react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { useAuth, type AdminRole } from '@/context/AuthContext'
+import { useAuth, type AdminRole, isAdminLevel } from '@/context/AuthContext'
 
 const ROLE_LABELS: Record<AdminRole, string> = {
-  superadmin: 'Super Admin',
-  admin: 'Admin',
+  admin: 'Administrateur',
   commercial: 'Commercial',
 }
 
@@ -26,14 +25,14 @@ export default function NewUserPage() {
   })
 
   const myRole = currentUser?.role
+  // super_admin n'apparaît jamais ici : seuls les rôles admin et commercial
+  // sont attribuables depuis l'interface.
   const creatableRoles: AdminRole[] =
-    myRole === 'superadmin'
+    isAdminLevel(myRole)
       ? ['admin', 'commercial']
-      : myRole === 'admin'
-      ? ['commercial']
       : []
 
-  if (myRole === 'commercial') {
+  if (!isAdminLevel(myRole)) {
     return (
       <div className="flex flex-col items-center justify-center py-20">
         <h2 className="text-xl font-bold text-white mb-2">Accès refusé</h2>
@@ -42,7 +41,7 @@ export default function NewUserPage() {
     )
   }
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setError('')
 
@@ -51,19 +50,31 @@ export default function NewUserPage() {
       return
     }
 
-    const success = createUser({
-      name: formData.name,
-      username: formData.username,
-      password: formData.password,
-      role: formData.role,
-    })
+    try {
+      const response = await fetch('/api/admin/users', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          email: formData.username,
+          password: formData.password,
+          name: formData.name,
+          role: formData.role,
+        }),
+      })
 
-    if (!success) {
-      setError('Ce nom d\'utilisateur existe déjà.')
-      return
+      const data = await response.json()
+
+      if (!response.ok || !data.user) {
+        setError(data.error || 'Impossible de créer l’utilisateur.')
+        return
+      }
+
+      router.push('/admin/users')
+    } catch (err) {
+      setError('Erreur réseau lors de la création de l’utilisateur.')
     }
-
-    router.push('/admin/users')
   }
 
   return (

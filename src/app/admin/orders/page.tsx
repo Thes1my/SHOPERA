@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import {
   ShoppingCart,
@@ -16,8 +16,33 @@ import {
   Printer,
   FileText,
 } from 'lucide-react'
-import { mockOrders, type MockOrder } from '@/data/mockData'
-import { useOrder, type OrderStatus } from '@/context/OrderContext'
+import { type MockOrder } from '@/data/mockData'
+import { useOrder, type OrderStatus, normalizeStatusFromDB } from '@/context/OrderContext'
+import { supabase } from '@/lib/supabase/client'
+
+interface SupabaseOrderRecord {
+  id?: string
+  created_at?: string | null
+  status?: string | null
+  client_full_name?: string | null
+  client_phone?: string | null
+  wilaya?: string | null
+  commune?: string | null
+  delivery_type?: string | null
+  address?: string | null
+  subtotal?: number | null
+  shipping_fee?: number | null
+  total?: number | null
+  items?: Array<Record<string, unknown>> | null
+  order_items?: Array<Record<string, unknown>> | null
+  profile?: Record<string, unknown> | null
+}
+
+// Utilise la normalisation centralisée depuis OrderContext
+// (gère pending, en_attente, En attente, confirmed, expediee, etc.)
+function normalizeStatus(status?: string | null): MockOrder['status'] {
+  return normalizeStatusFromDB(status)
+}
 
 const STATUS_STYLES: Record<string, string> = {
   'En attente': 'bg-yellow-500/20 text-yellow-400 border-yellow-500/30',
@@ -39,16 +64,197 @@ const STATUS_TABS = [
 type StatusTab = (typeof STATUS_TABS)[number]
 
 export default function AdminOrdersPage() {
-  const { orders: storeOrders, updateOrderStatus } = useOrder()
+  const { updateOrderStatus } = useOrder()
   const [activeTab, setActiveTab] = useState<StatusTab>('Toutes')
   const [selectedOrder, setSelectedOrder] = useState<MockOrder | null>(null)
-  const [orderStatuses, setOrderStatuses] = useState<Record<string, string>>(() => {
-    const initial: Record<string, string> = {}
-    mockOrders.forEach((order) => {
-      initial[order.id] = order.status
-    })
-    return initial
-  })
+  const [orderStatuses, setOrderStatuses] = useState<Record<string, string>>({})
+  const [supabaseOrders, setSupabaseOrders] = useState<MockOrder[]>([])
+  const [loading, setLoading] = useState(true)
+  const [ordersError, setOrdersError] = useState('')
+
+  /**
+   * Gère le changement de statut d'une commande :
+   * 1. Met à jour l'UI de façon optimiste (select / boutons)
+   * 2. Persiste dans Supabase via updateOrderStatus
+   * 3. En cas de succès, met à jour supabaseOrders pour recalculer les cartes de statistiques
+   * 4. En cas d'échec, restaure l'ancien statut dans l'UI
+   */
+  const handleStatusChange = async (orderId: string, newStatus: OrderStatus) => {
+    const previousStatus = orderStatuses[orderId] || supabaseOrders.find((o) => o.id === orderId)?.status
+
+    // Mise à jour optimiste de l'UI
+    setOrderStatuses((prev) => ({
+      ...prev,
+      [orderId]: newStatus,
+    }))
+
+    const success = await updateOrderStatus(orderId, newStatus)
+
+    if (success) {
+      // Recalcul automatique des cartes de statistiques
+      setSupabaseOrders((prev) =>
+        prev.map((order) =>
+          order.id === orderId ? { ...order, status: newStatus } : order
+        )
+      )
+    } else {
+      // Échec → on restaure l'ancien statut dans l'UI
+      console.error(
+        `[AdminOrders] Impossible de mettre à jour le statut de la commande ${orderId} vers "${newStatus}".`
+      )
+      setOrderStatuses((prev) => {
+        const next = { ...prev }
+        if (previousStatus) {
+          next[orderId] = previousStatus
+        } else {
+          delete next[orderId]
+        }
+        return next
+      })
+    }
+  }
+
+  useEffect(() => {
+    let isActive = true
+
+    const loadOrders = async () => {
+      setLoading(true)
+      setOrdersError('')
+
+      // Requête simple sur la table orders
+      const { data, error } = await supabase
+        .from('orders')
+        .select('*')
+        .order('created_at', { ascending: false })
+
+      // Débogage : affiche ce que renvoie Supabase dans la console F12
+      console.log('COMMANDES CHARGÉES:', data, 'ERREUR:', error)
+
+      if (!isActive) return
+
+      if (error) {
+        setOrdersError(error.message || 'Impossible de charger les commandes depuis Supabase.')
+        setSupabaseOrders([])
+        setLoading(false)
+        return
+      }
+
+      const mappedOrders: MockOrder[] = (data as SupabaseOrderRecord[] | null)?.map((order) => {
+        // --- Extraction tolérante du nom client ---
+        // Gère indifféremment : client_full_name, client_name, customer_name, full_name, name
+        const rawName =
+          (order as any)?.client_full_name ||
+          (order as any)?.client_name ||
+          (order as any)?.customer_name ||
+          (order as any)?.full_name ||
+          (order as any)?.name ||
+          'Client invité'
+
+        const fullName = String(rawName || 'Client invité').trim() || 'Client invité'
+        const nameParts = fullName.split(/\s+/)
+        const firstName = nameParts[0] || 'Client'
+        const lastName = nameParts.slice(1).join(' ') || ''
+
+        // --- Extraction tolérante du téléphone ---
+        // Gère indifféremment : client_phone, phone, phone_number, mobile
+        const rawPhone =
+          (order as any)?.client_phone ||
+          (order as any)?.phone ||
+          (order as any)?.phone_number ||
+          (order as any)?.mobile ||
+          '—'
+        const phone = String(rawPhone || '—').trim() || '—'
+
+        // --- Extraction tolérante du total ---
+        // Gère indifféremment : total, total_price, total_amount
+        const rawTotal =
+          (order as any)?.total ?? (order as any)?.total_price ?? (order as any)?.total_amount ?? 0
+        const total = Number(rawTotal) || 0
+
+        // --- Extraction tolérante du sous-total ---
+        const rawSubtotal =
+          (order as any)?.subtotal ?? (order as any)?.subtotal_price ?? 0
+        const subtotal = Number(rawSubtotal) || 0
+
+        // --- Extraction tolérante des frais de livraison ---
+        const rawShipping =
+          (order as any)?.shipping_fee ?? (order as any)?.shipping ?? (order as any)?.delivery_fee ?? 0
+        const shippingFee = Number(rawShipping) || 0
+
+        // --- Extraction tolérante de la wilaya / commune ---
+        const wilaya = String((order as any)?.wilaya || '—')
+        const commune = String((order as any)?.commune || '—')
+
+        // --- Extraction tolérante de l'adresse ---
+        const address = String((order as any)?.address || '')
+
+        // --- Extraction tolérante du type de livraison ---
+        const rawDeliveryType = String((order as any)?.delivery_type || 'home').toLowerCase()
+        const deliveryType = rawDeliveryType === 'desk' ? 'desk' : 'home'
+
+        // --- Extraction tolérante de la date ---
+        const date = String((order as any)?.created_at || (order as any)?.placed_at || new Date().toISOString())
+
+        // --- Extraction tolérante des produits (order_items / items) ---
+        const itemSource = Array.isArray((order as any)?.order_items)
+          ? (order as any)?.order_items
+          : Array.isArray((order as any)?.items)
+            ? (order as any)?.items
+            : []
+
+        const products = (itemSource || []).map((item: any) => {
+          const productName =
+            typeof item?.product_name === 'string'
+              ? item.product_name
+              : typeof item?.name === 'string'
+                ? item.name
+                : typeof item?.title === 'string'
+                  ? item.title
+                  : 'Produit'
+
+          const selectedColor = typeof item?.selected_color === 'string' ? item.selected_color : ''
+          const selectedSize = typeof item?.selected_size === 'string' ? item.selected_size : ''
+          const variant = [selectedColor, selectedSize].filter(Boolean).join(' / ')
+
+          return {
+            name: productName,
+            variant,
+            quantity: Number(item?.quantity ?? 1),
+            price: Number(item?.price ?? item?.unit_price ?? 0),
+          }
+        })
+
+        return {
+          id: order.id || `order-${Math.random().toString(36).slice(2)}`,
+          client: {
+            firstName,
+            lastName,
+            phone,
+          },
+          wilaya,
+          commune,
+          deliveryType,
+          products,
+          subtotal,
+          shippingFee,
+          discount: 0,
+          total,
+          status: normalizeStatus(order.status),
+          date,
+          address,
+        }
+      }) || []
+
+      setSupabaseOrders(mappedOrders)
+      setLoading(false)
+    }
+
+    void loadOrders()
+
+    return () => {
+      isActive = false
+    }
+  }, [])
 
   const handlePrintDeliveryNote = (order: MockOrder) => {
     const printWindow = window.open('', '_blank', 'width=800,height=600')
@@ -247,42 +453,17 @@ export default function AdminOrdersPage() {
     }, 500)
   }
 
-  // Fusionner les commandes mockées avec celles du store
-  const allOrders = useMemo(() => {
-    const storeOrdersMapped: MockOrder[] = storeOrders.map((order) => ({
-      id: order.id,
-      client: {
-        firstName: order.client.fullName.split(' ')[0] || order.client.fullName,
-        lastName: order.client.fullName.split(' ').slice(1).join(' ') || '',
-        phone: order.client.phone,
-      },
-      wilaya: order.wilaya,
-      commune: order.commune,
-      deliveryType: order.deliveryType,
-      products: order.items.map((item) => ({
-        name: item.product.name,
-        variant: item.selectedSize ? `${item.selectedColorName || ''} / ${item.selectedSize}` : item.selectedColorName,
-        quantity: item.quantity,
-        price: item.product.price,
-      })),
-      subtotal: order.subtotal,
-      shippingFee: order.shippingFee,
-      discount: 0,
-      total: order.total,
-      status: order.status as MockOrder['status'],
-      date: order.date,
-      address: order.address,
-    }))
-    return [...storeOrdersMapped, ...mockOrders]
-  }, [storeOrders])
+  const allOrders = useMemo(() => supabaseOrders, [supabaseOrders])
 
-  // Calcul des résumés
+  // Calcul dynamique des compteurs en filtrant la liste chargée
   const summary = useMemo(() => {
     const total = allOrders.length
     const pending = allOrders.filter((o) => o.status === 'En attente').length
+    const confirmed = allOrders.filter((o) => o.status === 'Confirmée').length
     const shipped = allOrders.filter((o) => o.status === 'Expédiée').length
     const delivered = allOrders.filter((o) => o.status === 'Livrée').length
-    return { total, pending, shipped, delivered }
+    const cancelled = allOrders.filter((o) => o.status === 'Annulée').length
+    return { total, pending, confirmed, shipped, delivered, cancelled }
   }, [allOrders])
 
   // Filtrage par statut
@@ -307,6 +488,13 @@ export default function AdminOrdersPage() {
       bg: 'bg-yellow-100',
     },
     {
+      label: 'Confirmées',
+      value: summary.confirmed,
+      icon: CheckCircle,
+      color: 'text-blue-600',
+      bg: 'bg-blue-100',
+    },
+    {
       label: 'Expédiées',
       value: summary.shipped,
       icon: Truck,
@@ -319,6 +507,13 @@ export default function AdminOrdersPage() {
       icon: CheckCircle,
       color: 'text-emerald-600',
       bg: 'bg-emerald-100',
+    },
+    {
+      label: 'Annulées',
+      value: summary.cancelled,
+      icon: XCircle,
+      color: 'text-red-600',
+      bg: 'bg-red-100',
     },
   ]
 
@@ -337,6 +532,18 @@ export default function AdminOrdersPage() {
           Suivez et gérez toutes les commandes de la boutique.
         </p>
       </motion.div>
+
+      {ordersError ? (
+        <div className="mb-4 rounded-xl border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-300">
+          {ordersError}
+        </div>
+      ) : null}
+
+      {loading ? (
+        <div className="mb-6 rounded-2xl border border-zinc-800 bg-zinc-900/50 p-6 text-sm text-zinc-400">
+          Chargement des commandes depuis Supabase...
+        </div>
+      ) : null}
 
       {/* Cartes de résumé */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mb-6">
@@ -467,12 +674,7 @@ export default function AdminOrdersPage() {
                     <select
                       value={orderStatuses[order.id] || order.status}
                       onChange={(e) => {
-                        const newStatus = e.target.value as OrderStatus
-                        setOrderStatuses((prev) => ({
-                          ...prev,
-                          [order.id]: newStatus,
-                        }))
-                        updateOrderStatus(order.id, newStatus)
+                        handleStatusChange(order.id, e.target.value as OrderStatus)
                       }}
                       className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium border appearance-none cursor-pointer pr-7 bg-zinc-800 border-zinc-700 text-white focus:border-zinc-600 rounded-lg`}
                     >
@@ -521,12 +723,7 @@ export default function AdminOrdersPage() {
                   <select
                     value={orderStatuses[order.id] || order.status}
                     onChange={(e) => {
-                      const newStatus = e.target.value as OrderStatus
-                      setOrderStatuses((prev) => ({
-                        ...prev,
-                        [order.id]: newStatus,
-                      }))
-                      updateOrderStatus(order.id, newStatus)
+                      handleStatusChange(order.id, e.target.value as OrderStatus)
                     }}
                     className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium border appearance-none cursor-pointer pr-7 ${
                       STATUS_STYLES[orderStatuses[order.id] || order.status]
@@ -646,12 +843,7 @@ export default function AdminOrdersPage() {
                   <select
                     value={orderStatuses[selectedOrder.id] || selectedOrder.status}
                     onChange={(e) => {
-                      const newStatus = e.target.value as OrderStatus
-                      setOrderStatuses((prev) => ({
-                        ...prev,
-                        [selectedOrder.id]: newStatus,
-                      }))
-                      updateOrderStatus(selectedOrder.id, newStatus)
+                      handleStatusChange(selectedOrder.id, e.target.value as OrderStatus)
                     }}
                     className={`inline-flex items-center px-3 py-1.5 rounded-full text-sm font-medium border appearance-none cursor-pointer pr-8 ${
                       STATUS_STYLES[orderStatuses[selectedOrder.id] || selectedOrder.status]
@@ -780,11 +972,7 @@ export default function AdminOrdersPage() {
                         <button
                           key={status}
                           onClick={() => {
-                            setOrderStatuses((prev) => ({
-                              ...prev,
-                              [selectedOrder.id]: status,
-                            }))
-                            updateOrderStatus(selectedOrder.id, status as OrderStatus)
+                            handleStatusChange(selectedOrder.id, status as OrderStatus)
                           }}
                           className={`px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors min-h-[36px] ${
                             (orderStatuses[selectedOrder.id] || selectedOrder.status) === status

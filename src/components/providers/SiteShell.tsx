@@ -11,7 +11,7 @@ import { useAuth } from '@/context/AuthContext'
 export default function SiteShell({ children }: { children: ReactNode }) {
   const pathname = usePathname()
   const [isMounted, setIsMounted] = useState(false)
-  const isAdminPage = pathname?.startsWith('/admin')
+  const isAdminPage = pathname?.startsWith('/admin') || pathname?.startsWith('/super-admin')
   const { maintenanceMode } = useAuth()
 
   useEffect(() => {

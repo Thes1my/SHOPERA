@@ -2,7 +2,15 @@
 
 import { createContext, useContext, useState, useEffect, useCallback, type ReactNode } from 'react'
 
-export type AdminRole = 'superadmin' | 'admin' | 'commercial'
+export type AdminRole = 'admin' | 'commercial'
+export type Role = 'super_admin' | AdminRole
+
+// Vrai pour les rôles ayant les droits d'administration complets.
+// super_admin existe uniquement en base (permissions/RLS) et est géré
+// comme un admin côté interface : jamais exposé dans les menus ni les listes.
+export function isAdminLevel(role?: string | null): boolean {
+  return role === 'admin' || role === 'super_admin'
+}
 
 export interface AdminUser {
   id: string
@@ -13,13 +21,20 @@ export interface AdminUser {
   createdAt: string
 }
 
+export interface AdminSession {
+  id: string
+  email: string
+  name: string
+  role: Role
+}
+
 interface AuthContextType {
   isAuthenticated: boolean
-  currentUser: AdminUser | null
+  currentUser: AdminSession | null
   users: AdminUser[]
   maintenanceMode: boolean
-  login: (username: string, password: string) => boolean
-  logout: () => void
+  login: (email: string, password: string) => Promise<AdminSession | null>
+  logout: () => Promise<void>
   createUser: (user: Omit<AdminUser, 'id' | 'createdAt'>) => boolean
   updateUser: (id: string, updates: Partial<Omit<AdminUser, 'id' | 'createdAt'>>) => void
   deleteUser: (id: string) => void
@@ -30,39 +45,16 @@ const USERS_KEY = 'shopera-users'
 const AUTH_KEY = 'shopera-current-user'
 const MAINTENANCE_KEY = 'shopera-maintenance'
 
-const DEFAULT_SUPERADMIN: AdminUser = {
-  id: 'superadmin-1',
-  username: 'superadmin',
-  name: 'Super Admin',
-  password: 'adminpassword',
-  role: 'superadmin',
-  createdAt: '2024-01-01T00:00:00.000Z',
-}
-
 function loadUsers(): AdminUser[] {
-  if (typeof window === 'undefined') return [DEFAULT_SUPERADMIN]
+  if (typeof window === 'undefined') return []
   try {
     const raw = localStorage.getItem(USERS_KEY)
-    if (!raw) {
-      localStorage.setItem(USERS_KEY, JSON.stringify([DEFAULT_SUPERADMIN]))
-      return [DEFAULT_SUPERADMIN]
-    }
+    if (!raw) return []
     const parsed = JSON.parse(raw)
-    if (!Array.isArray(parsed) || parsed.length === 0) return [DEFAULT_SUPERADMIN]
+    if (!Array.isArray(parsed) || parsed.length === 0) return []
     return parsed
   } catch {
-    return [DEFAULT_SUPERADMIN]
-  }
-}
-
-function loadCurrentUser(): AdminUser | null {
-  if (typeof window === 'undefined') return null
-  try {
-    const raw = localStorage.getItem(AUTH_KEY)
-    if (!raw) return null
-    return JSON.parse(raw)
-  } catch {
-    return null
+    return []
   }
 }
 
@@ -80,20 +72,44 @@ const AuthContext = createContext<AuthContextType | null>(null)
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [mounted, setMounted] = useState(false)
   const [isAuthenticated, setIsAuthenticated] = useState(false)
-  const [currentUser, setCurrentUser] = useState<AdminUser | null>(null)
-  const [users, setUsers] = useState<AdminUser[]>([DEFAULT_SUPERADMIN])
+  const [currentUser, setCurrentUser] = useState<AdminSession | null>(null)
+  const [users, setUsers] = useState<AdminUser[]>([])
   const [maintenanceMode, setMaintenanceMode] = useState(false)
 
-  // Hydratation depuis localStorage (un seul passage, côté client uniquement)
+  // Hydratation depuis localStorage et validation du cookie de session
   useEffect(() => {
-    setMounted(true)
-    const loadedUsers = loadUsers()
-    const loadedUser = loadCurrentUser()
-    const loadedMaintenance = loadMaintenance()
-    setUsers(loadedUsers)
-    setCurrentUser(loadedUser)
-    setIsAuthenticated(!!loadedUser)
-    setMaintenanceMode(loadedMaintenance)
+    let isMounted = true
+
+    async function initializeAuth() {
+      setMounted(true)
+      const loadedUsers = loadUsers()
+      setUsers(loadedUsers)
+      setMaintenanceMode(loadMaintenance())
+
+      try {
+        const response = await fetch('/api/admin/me')
+        if (!isMounted) return
+        if (response.ok) {
+          const data = await response.json()
+          setCurrentUser(data.user)
+          setIsAuthenticated(true)
+          return
+        }
+      } catch {
+        // ignore network errors
+      }
+
+      if (isMounted) {
+        setCurrentUser(null)
+        setIsAuthenticated(false)
+      }
+    }
+
+    initializeAuth()
+
+    return () => {
+      isMounted = false
+    }
   }, [])
 
   // Persistance users (seulement après montage)
@@ -125,21 +141,43 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [maintenanceMode, mounted])
 
   const login = useCallback(
-    (username: string, password: string): boolean => {
-      const user = users.find(
-        (u) => u.username === username && u.password === password
-      )
-      if (user) {
-        setCurrentUser(user)
-        setIsAuthenticated(true)
-        return true
+    async (email: string, password: string): Promise<AdminSession | null> => {
+      try {
+        const response = await fetch('/api/admin/login', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ email, password }),
+        })
+
+        if (!response.ok) {
+          return null
+        }
+
+        const data = await response.json()
+        if (data.user) {
+          setCurrentUser(data.user)
+          setIsAuthenticated(true)
+          return data.user as AdminSession
+        }
+      } catch {
+        // ignore
       }
-      return false
+
+      return null
     },
-    [users]
+    []
   )
 
-  const logout = useCallback(() => {
+  const logout = useCallback(async () => {
+    try {
+      await fetch('/api/admin/logout', {
+        method: 'POST',
+      })
+    } catch {
+      // ignore
+    }
     setCurrentUser(null)
     setIsAuthenticated(false)
   }, [])

@@ -1,5 +1,6 @@
 'use client'
 
+import { useEffect, useState } from 'react'
 import { motion } from 'framer-motion'
 import {
   Users,
@@ -9,51 +10,86 @@ import {
   Shield,
 } from 'lucide-react'
 import Link from 'next/link'
-import { useAuth, type AdminRole, type AdminUser } from '@/context/AuthContext'
+import { useAuth, type AdminRole, isAdminLevel } from '@/context/AuthContext'
 
 const ROLE_LABELS: Record<AdminRole, string> = {
-  superadmin: 'Super Admin',
   admin: 'Admin',
   commercial: 'Commercial',
 }
 
 const ROLE_STYLES: Record<AdminRole, string> = {
-  superadmin: 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30',
   admin: 'bg-neutral-950 text-white border-zinc-800',
   commercial: 'bg-purple-500/20 text-purple-400 border-purple-500/30',
 }
 
+// Normalise le rôle pour l'affichage : super_admin n'est jamais montré dans
+// l'interface et apparaît comme un admin classique.
+const normalizeDisplayRole = (role: string): AdminRole =>
+  role === 'super_admin' ? 'admin' : (role as AdminRole)
+
+interface AdminUserProfile {
+  id: string
+  email: string
+  full_name: string | null
+  role: string
+  created_at: string | null
+}
+
 export default function AdminUsersPage() {
-  const { currentUser, users, deleteUser } = useAuth()
+  const { currentUser, deleteUser } = useAuth()
+  const [users, setUsers] = useState<AdminUserProfile[]>([])
+  const [isLoading, setIsLoading] = useState(true)
 
   const myRole = currentUser?.role
 
-  // Détermine les rôles que l'utilisateur courant peut créer
+  useEffect(() => {
+    let mounted = true
+
+    async function loadUsers() {
+      try {
+        const response = await fetch('/api/admin/users')
+        const result = await response.json()
+
+        if (!mounted) return
+
+        if (response.ok && Array.isArray(result.users)) {
+          setUsers(result.users)
+        }
+      } catch {
+        // ignore fetch errors for now
+      } finally {
+        if (mounted) setIsLoading(false)
+      }
+    }
+
+    loadUsers()
+
+    return () => {
+      mounted = false
+    }
+  }, [])
+
+  // Détermine les rôles que l'utilisateur courant peut créer (jamais super_admin)
   const creatableRoles: AdminRole[] =
-    myRole === 'superadmin'
+    isAdminLevel(myRole)
       ? ['admin', 'commercial']
-      : myRole === 'admin'
-      ? ['commercial']
       : []
 
-  // Filtre les utilisateurs visibles selon le rôle
+  // Filtre les utilisateurs visibles selon le rôle :
+  // les comptes super_admin sont masqués de la liste (jamais affichés).
   const visibleUsers =
-    myRole === 'superadmin'
-      ? users
-      : myRole === 'admin'
+    isAdminLevel(myRole)
       ? users.filter((u) => u.role === 'commercial')
       : []
 
-  const canEdit = (target: AdminUser) => {
-    if (myRole === 'superadmin') return target.role !== 'superadmin' || target.id === currentUser?.id
-    if (myRole === 'admin') return target.role === 'commercial'
+  const canEdit = (target: AdminUserProfile) => {
+    if (isAdminLevel(myRole)) return target.role === 'commercial'
     return false
   }
 
-  const canDelete = (target: AdminUser) => {
+  const canDelete = (target: AdminUserProfile) => {
     if (target.id === currentUser?.id) return false
-    if (myRole === 'superadmin') return target.role !== 'superadmin'
-    if (myRole === 'admin') return target.role === 'commercial'
+    if (isAdminLevel(myRole)) return target.role === 'commercial'
     return false
   }
 
@@ -64,7 +100,7 @@ export default function AdminUsersPage() {
   }
 
   // Commercial : aucun accès
-  if (myRole === 'commercial') {
+  if (!isAdminLevel(myRole)) {
     return (
       <div className="flex flex-col items-center justify-center py-20">
         <Shield className="w-16 h-16 text-zinc-700 mb-4" />
@@ -135,23 +171,23 @@ export default function AdminUsersPage() {
               {visibleUsers.map((user) => (
                 <tr key={user.id} className="hover:bg-zinc-900/40 transition-colors text-zinc-200">
                   <td className="px-6 py-4 text-sm font-medium text-white">
-                    {user.name}
+                    {user.full_name ?? user.email}
                     {user.id === currentUser?.id && (
                       <span className="ml-2 text-xs text-emerald-400">(vous)</span>
                     )}
                   </td>
                   <td className="px-6 py-4 text-sm font-mono text-zinc-300">
-                    {user.username}
+                    {user.email}
                   </td>
                   <td className="px-6 py-4">
                     <span
-                      className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium border ${ROLE_STYLES[user.role]}`}
+                      className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium border ${ROLE_STYLES[normalizeDisplayRole(user.role)]}`}
                     >
-                      {ROLE_LABELS[user.role]}
+                      {ROLE_LABELS[normalizeDisplayRole(user.role)] ?? user.role}
                     </span>
                   </td>
                   <td className="px-6 py-4 text-sm text-zinc-400">
-                    {new Date(user.createdAt).toLocaleDateString('fr-FR')}
+                    {new Date(user.created_at ?? '').toLocaleDateString('fr-FR')}
                   </td>
                   <td className="px-6 py-4">
                     <div className="flex items-center justify-end gap-2">
@@ -187,22 +223,22 @@ export default function AdminUsersPage() {
               <div className="flex items-center justify-between mb-2">
                 <div>
                   <p className="text-sm font-medium text-white">
-                    {user.name}
+                    {user.full_name ?? user.email}
                     {user.id === currentUser?.id && (
                       <span className="ml-2 text-xs text-emerald-400">(vous)</span>
                     )}
                   </p>
-                  <p className="text-xs font-mono text-zinc-400">{user.username}</p>
+                  <p className="text-xs font-mono text-zinc-400">{user.email}</p>
                 </div>
                 <span
-                  className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium border ${ROLE_STYLES[user.role]}`}
+                  className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium border ${ROLE_STYLES[normalizeDisplayRole(user.role)]}`}
                 >
-                  {ROLE_LABELS[user.role]}
+                  {ROLE_LABELS[normalizeDisplayRole(user.role)] ?? user.role}
                 </span>
               </div>
                 <div className="flex items-center justify-between">
                   <span className="text-xs text-zinc-500">
-                    {new Date(user.createdAt).toLocaleDateString('fr-FR')}
+                    {new Date(user.created_at ?? '').toLocaleDateString('fr-FR')}
                   </span>
                   <div className="flex items-center gap-2">
                     {canEdit(user) && (

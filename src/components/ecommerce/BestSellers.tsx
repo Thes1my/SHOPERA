@@ -1,15 +1,34 @@
 'use client'
 
+import { useEffect, useState } from 'react'
 import { motion } from 'framer-motion'
 import { Star, Heart } from 'lucide-react'
 import Link from 'next/link'
-import { products } from '@/data/products'
 import { useCart } from '@/context/CartContext'
-
-const bestSellers = products.filter((p) => p.isFeatured).slice(0, 4)
+import { fetchVisibleProducts } from '@/lib/supabase/products'
+import { normalizeProduct } from '@/lib/normalizeProduct'
+import type { Product } from '@/types/product'
 
 export default function BestSellers() {
   const { addToCart } = useCart()
+  const [bestSellers, setBestSellers] = useState<Product[]>([])
+
+  useEffect(() => {
+    let isMounted = true
+
+    async function loadBestSellers() {
+      const products = await fetchVisibleProducts()
+      if (!isMounted) return
+
+      setBestSellers(products.map(normalizeProduct).slice(0, 4))
+    }
+
+    loadBestSellers()
+
+    return () => {
+      isMounted = false
+    }
+  }, [])
 
   return (
     <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16">

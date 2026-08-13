@@ -6,7 +6,9 @@ import { Search, ShoppingBag, X, Menu } from 'lucide-react'
 import Link from 'next/link'
 import { useRouter, usePathname } from 'next/navigation'
 import { useCart } from '@/context/CartContext'
-import { products } from '@/data/products'
+import { searchProducts } from '@/lib/supabase/products'
+import { normalizeProduct } from '@/lib/normalizeProduct'
+import type { Product } from '@/types/product'
 
 const NAV_LINKS = [
   { href: '/', label: 'Accueil' },
@@ -19,28 +21,39 @@ export default function Header() {
   const [isMounted, setIsMounted] = useState(false)
   const [isSearchOpen, setIsSearchOpen] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
+  const [searchResults, setSearchResults] = useState<Product[]>([])
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false)
   const searchRef = useRef<HTMLDivElement>(null)
   const mobileMenuRef = useRef<HTMLDivElement>(null)
   const router = useRouter()
   const pathname = usePathname()
   const { openCart, itemCount } = useCart()
-  const isAdminPage = pathname?.startsWith('/admin')
+  const isAdminPage = pathname?.startsWith('/admin') || pathname?.startsWith('/super-admin')
 
   useEffect(() => {
     setIsMounted(true)
   }, [])
 
-  // Filtrer les produits en temps réel
-  const filteredProducts = useMemo(() => {
-    if (!searchQuery.trim()) return []
-    const query = searchQuery.toLowerCase()
-    return products.filter((product) =>
-      product.name.toLowerCase().includes(query) ||
-      product.category.toLowerCase().includes(query) ||
-      product.description.toLowerCase().includes(query)
-    ).slice(0, 6)
+  useEffect(() => {
+    const query = searchQuery.trim()
+    if (!query) {
+      setSearchResults([])
+      return
+    }
+
+    const timer = window.setTimeout(async () => {
+      const results = await searchProducts(query)
+      setSearchResults(results.map(normalizeProduct))
+    }, 250)
+
+    return () => {
+      window.clearTimeout(timer)
+    }
   }, [searchQuery])
+
+  const filteredProducts = useMemo(() => {
+    return searchResults
+  }, [searchResults])
 
   // Fermer avec Escape
   useEffect(() => {

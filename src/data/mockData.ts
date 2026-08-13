@@ -30,7 +30,7 @@ export interface MockUser {
   id: string
   username: string
   name: string
-  role: 'superadmin' | 'manager' | 'commercial'
+  role: 'admin' | 'manager' | 'commercial'
   createdAt: string
 }
 
@@ -160,8 +160,8 @@ export const mockOrders: MockOrder[] = [
 export const defaultAdmin: MockUser = {
   id: 'admin-1',
   username: 'admin',
-  name: 'Super Admin',
-  role: 'superadmin',
+  name: 'Admin',
+  role: 'admin',
   createdAt: new Date().toISOString().split('T')[0],
 }
 
